@@ -1,5 +1,7 @@
 # 🌟 StructureCopy
 
+🌍 **English** | [Русский](README.ru.md)
+
 A modern JavaFX desktop utility for developers to analyze, filter, and export project structures and source code. Easily concatenate selected files into a single document or generate a visual directory tree, with built-in ignore lists and architecture-specific templates.
 
 ---
