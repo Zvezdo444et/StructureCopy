@@ -5,7 +5,7 @@
 <?import javafx.scene.layout.*?>
 <?import javafx.scene.text.*?>
 <?import java.net.URL?>
-<AnchorPane prefHeight="540.0" prefWidth="660.0"
+<AnchorPane fx:id="rootPane" prefHeight="640.0" prefWidth="700.0"
             xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="zvezdo4et.project.controllers.SettingsController">
     <stylesheets>
@@ -18,31 +18,99 @@
             <tabs>
                 <Tab text="  📋  Список  ">
                     <content>
-                        <VBox prefHeight="490.0" prefWidth="660.0" spacing="10.0">
+                        <VBox prefHeight="590.0" prefWidth="700.0" spacing="8.0">
                             <padding>
-                                <Insets top="14.0" left="14.0" right="14.0" bottom="14.0"/>
+                                <Insets top="12.0" left="14.0" right="14.0" bottom="12.0"/>
                             </padding>
                             <children>
 
-                                <Label text="Список игнорирования" styleClass="section-title"/>
+                                <HBox spacing="10.0" alignment="CENTER_LEFT">
+                                    <children>
+                                        <Label text="Список игнорирования" styleClass="section-title"/>
+                                        <Label fx:id="countLabel" text="" styleClass="tree-hint-label"/>
+                                    </children>
+                                </HBox>
 
-                                <ListView fx:id="ignoreListView" prefHeight="300.0" prefWidth="632.0"/>
+                                <TextField fx:id="searchField" prefHeight="34.0"
+                                           promptText="🔍 Поиск по списку… (например: exe или target)">
+                                    <font><Font name="Consolas" size="13.0"/></font>
+                                </TextField>
 
-                                <!-- Ввод вручную -->
-                                <HBox spacing="8.0" prefHeight="42.0" alignment="CENTER_LEFT">
-                                    <TextField fx:id="inputTextField" prefHeight="42.0" HBox.hgrow="ALWAYS"
-                                               promptText="Введите имя или расширение...">
-                                        <font><Font name="Consolas" size="14.0"/></font>
+                                <ScrollPane fx:id="chipsScroll" prefHeight="120.0" prefWidth="672.0"
+                                            VBox.vgrow="ALWAYS" fitToWidth="true" hbarPolicy="NEVER"
+                                            vbarPolicy="AS_NEEDED" styleClass="chips-scroll">
+                                    <content>
+                                        <FlowPane fx:id="chipsPane" hgap="6.0" vgap="6.0" prefWrapLength="640.0">
+                                            <padding>
+                                                <Insets top="6.0" left="6.0" right="6.0" bottom="6.0"/>
+                                            </padding>
+                                        </FlowPane>
+                                    </content>
+                                </ScrollPane>
+
+                                <!-- Ввод вручную: Enter добавляет, запятая разделяет несколько записей -->
+                                <HBox spacing="8.0" prefHeight="40.0" alignment="CENTER_LEFT">
+                                    <TextField fx:id="inputTextField" prefHeight="40.0" HBox.hgrow="ALWAYS"
+                                               promptText="Имя, расширение или несколько через запятую…">
+                                        <font><Font name="Consolas" size="13.0"/></font>
                                     </TextField>
-                                    <Button fx:id="addBtn" prefHeight="42.0" prefWidth="120.0"
+                                    <Button fx:id="addBtn" prefHeight="40.0" prefWidth="110.0"
                                             mnemonicParsing="false" onAction="#addHandle" text="Добавить">
                                         <font><Font name="Consolas" size="13.0"/></font>
                                     </Button>
-                                    <Button fx:id="deleteBtn" prefHeight="42.0" prefWidth="180.0"
-                                            mnemonicParsing="false" onAction="#deleteHandle"
-                                            text="Удалить выбранное" styleClass="delete-btn">
-                                        <font><Font name="Consolas" size="12.0"/></font>
+                                    <Button fx:id="bulkToggleBtn" prefHeight="40.0" prefWidth="110.0"
+                                            mnemonicParsing="false" onAction="#toggleBulkHandle" text="📋 Список…">
+                                        <font><Font name="Consolas" size="13.0"/></font>
                                     </Button>
+                                </HBox>
+
+                                <!-- Массовое добавление списком -->
+                                <VBox fx:id="bulkBox" visible="false" managed="false" spacing="6.0">
+                                    <children>
+                                        <TextArea fx:id="bulkArea" prefHeight="64.0" wrapText="true"
+                                                  promptText="Каждая запись с новой строки или через запятую:&#10;.git&#10;node_modules, exe, tar.gz">
+                                            <font><Font name="Consolas" size="13.0"/></font>
+                                        </TextArea>
+                                        <HBox alignment="CENTER_RIGHT">
+                                            <Button fx:id="bulkAddBtn" prefHeight="32.0"
+                                                    mnemonicParsing="false" onAction="#bulkAddHandle"
+                                                    text="➕ Добавить всё из списка" styleClass="tree-add-btn">
+                                                <font><Font name="Consolas" size="12.0"/></font>
+                                            </Button>
+                                        </HBox>
+                                    </children>
+                                </VBox>
+
+                                <!-- Перетаскивание из проводника -->
+                                <HBox spacing="12.0" prefHeight="28.0" alignment="CENTER_LEFT">
+                                    <children>
+                                        <Label text="При перетаскивании:" styleClass="hint-label"/>
+                                        <RadioButton text="Авто" selected="true" userData="SMART">
+                                            <toggleGroup>
+                                                <ToggleGroup fx:id="dropModeGroup"/>
+                                            </toggleGroup>
+                                        </RadioButton>
+                                        <RadioButton text="Только имена" toggleGroup="$dropModeGroup" userData="NAME"/>
+                                        <RadioButton text="Только расширения" toggleGroup="$dropModeGroup" userData="EXTENSION"/>
+                                        <RadioButton text="Только папка" toggleGroup="$dropModeGroup" userData="FOLDER_PATH"/>
+                                    </children>
+                                </HBox>
+
+                                <!-- Удаление -->
+                                <HBox spacing="8.0" prefHeight="40.0" alignment="CENTER_LEFT">
+                                    <children>
+                                        <Button fx:id="deleteBtn" prefHeight="40.0" prefWidth="210.0"
+                                                mnemonicParsing="false" onAction="#deleteHandle"
+                                                text="🗑 Удалить выбранное" styleClass="delete-btn">
+                                            <font><Font name="Consolas" size="12.0"/></font>
+                                        </Button>
+                                        <Button fx:id="clearBtn" prefHeight="40.0" prefWidth="150.0"
+                                                mnemonicParsing="false" onAction="#clearHandle"
+                                                text="Очистить всё" styleClass="delete-btn">
+                                            <font><Font name="Consolas" size="12.0"/></font>
+                                        </Button>
+                                        <Region HBox.hgrow="ALWAYS"/>
+                                    </children>
                                 </HBox>
 
                                 <!-- Кнопка сохранения -->
@@ -51,7 +119,6 @@
                                         text="💾  Сохранить" styleClass="save-btn"
                                         maxWidth="Infinity">
                                     <font><Font name="Consolas" size="15.0"/></font>
-                                    <VBox.margin><Insets top="4.0"/></VBox.margin>
                                 </Button>
 
                             </children>
@@ -61,17 +128,30 @@
 
                 <Tab text="  🌲  Дерево  ">
                     <content>
-                        <VBox prefHeight="490.0" prefWidth="660.0" spacing="10.0">
+                        <VBox prefHeight="590.0" prefWidth="700.0" spacing="8.0">
                             <padding>
-                                <Insets top="14.0" left="14.0" right="14.0" bottom="14.0"/>
+                                <Insets top="12.0" left="14.0" right="14.0" bottom="12.0"/>
                             </padding>
                             <children>
 
                                 <Label text="Выбор файлов/папок для исключения" styleClass="section-title"/>
 
-                                <Label wrapText="true" prefWidth="632.0"
-                                       text="Отметьте галочками нужные файлы и папки, затем нажмите «Добавить отмеченные». Уже добавленные элементы выделены серым."
-                                       styleClass="hint-label"/>
+                                <HBox spacing="12.0" prefHeight="28.0" alignment="CENTER_LEFT">
+                                    <children>
+                                        <Label text="Добавлять:" styleClass="hint-label"/>
+                                        <RadioButton text="Авто" selected="true" userData="SMART">
+                                            <tooltip>
+                                                <Tooltip text="Папка добавляет конкретные файлы внутри неё, файл — имя и расширение"/>
+                                            </tooltip>
+                                            <toggleGroup>
+                                                <ToggleGroup fx:id="treeModeGroup"/>
+                                            </toggleGroup>
+                                        </RadioButton>
+                                        <RadioButton text="Только имя" toggleGroup="$treeModeGroup" userData="NAME"/>
+                                        <RadioButton text="Только расширение" toggleGroup="$treeModeGroup" userData="EXTENSION"/>
+                                        <RadioButton text="Только папка" toggleGroup="$treeModeGroup" userData="FOLDER_PATH"/>
+                                    </children>
+                                </HBox>
 
                                 <!-- Путь к папке -->
                                 <HBox spacing="8.0" prefHeight="36.0" alignment="CENTER_LEFT">
@@ -82,11 +162,12 @@
                                     </Button>
                                     <Label fx:id="treeStatusLabel" text="Папка не выбрана"
                                            styleClass="tree-hint-label" HBox.hgrow="ALWAYS"
-                                           maxWidth="440.0" wrapText="true"/>
+                                           maxWidth="480.0" wrapText="true"/>
                                 </HBox>
 
                                 <!-- Дерево -->
-                                <TreeView fx:id="ignoreTreeView" prefHeight="310.0" prefWidth="632.0"/>
+                                <TreeView fx:id="ignoreTreeView" prefHeight="120.0" prefWidth="672.0"
+                                          VBox.vgrow="ALWAYS"/>
 
                                 <!-- Кнопка добавления -->
                                 <Button fx:id="addSelectedFromTreeBtn" prefHeight="42.0"
@@ -94,7 +175,6 @@
                                         text="➕  Добавить отмеченные в игнор-лист" styleClass="tree-add-btn"
                                         maxWidth="Infinity">
                                     <font><Font name="Consolas" size="14.0"/></font>
-                                    <VBox.margin><Insets top="4.0"/></VBox.margin>
                                 </Button>
 
                             </children>

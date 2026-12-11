@@ -1,6 +1,7 @@
 package zvezdo4et.project.controllers;
 
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -18,13 +19,14 @@ import javafx.scene.image.ImageView;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.util.Duration;
-import org.w3c.dom.Document;
-import org.w3c.dom.NodeList;
+import javafx.scene.paint.Color;
+import zvezdo4et.project.util.AppPaths;
+import zvezdo4et.project.util.IgnoreConfigStore;
+import zvezdo4et.project.util.IgnoreRules;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.awt.*;
+import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,11 +34,10 @@ import java.util.List;
 import java.util.*;
 
 public class CopyController {
-    private Set<String> ignoreList = new HashSet<>();
-    private Set<String> ignoreExt = new HashSet<>();
+    private IgnoreRules ignoreRules = IgnoreRules.empty();
     private File selectedRoot;
 
-    private final File recentFilesConfig = new File("settings/recent_folders.txt");
+    private final File recentFilesConfig = new File(AppPaths.settingsDir(), "recent_folders.txt");
     private final LinkedHashSet<String> recentFolders = new LinkedHashSet<>();
     private File exportDirectory;
 
@@ -45,6 +46,19 @@ public class CopyController {
     }
 
     private void showErrorMessage(String text) {
+        showMessage(text, Color.RED);
+    }
+
+    private void showInfoMessage(String text) {
+        showMessage(text, Color.web("#00e676"));
+    }
+
+    private void showMessage(String text, Color color) {
+        if (errorLabel == null) {
+            System.err.println(text);
+            return;
+        }
+        errorLabel.setTextFill(color);
         errorLabel.setText(text);
         errorLabel.setVisible(true);
 
@@ -53,34 +67,44 @@ public class CopyController {
         delay.play();
     }
 
+    /** Все файлы настроек лежат в этой папке; она должна существовать до любой записи. */
+    private File settingsDir() {
+        return AppPaths.settingsDir();
+    }
+
+    private Window getWindow() {
+        return selectBtn != null && selectBtn.getScene() != null
+                ? selectBtn.getScene().getWindow() : null;
+    }
+
     private File getDesktopPath() {
         String userHome = System.getProperty("user.home");
         File desktop = new File(userHome, "Desktop");
-        return desktop.exists() ? desktop : null;
+        return desktop.isDirectory() ? desktop : new File(".");
     }
 
     private void loadExportPath() {
-        File file = new File("settings/export_path.txt");
-        if (file.exists()) {
-            try {
-                String path = Files.readString(file.toPath()).trim();
-                if (!path.isEmpty()) {
-                    File dir = new File(path);
-                    if (dir.exists() && dir.isDirectory()) {
-                        exportDirectory = dir;
-                    }
+        File file = new File(settingsDir(), "export_path.txt");
+        if (!file.isFile()) return;
+        try {
+            String path = Files.readString(file.toPath()).trim();
+            if (!path.isEmpty()) {
+                File dir = new File(path);
+                if (dir.isDirectory()) {
+                    exportDirectory = dir;
                 }
-            } catch (IOException e) {
-                e.printStackTrace();
             }
+        } catch (Exception e) {
+            showErrorMessage("Не удалось прочитать путь экспорта: " + e.getMessage());
         }
     }
 
     private void saveExportPath(File dir) {
         try {
-            Files.writeString(new File("settings/export_path.txt").toPath(), dir.getAbsolutePath());
-        } catch (IOException e) {
-            e.printStackTrace();
+            Files.writeString(new File(settingsDir(), "export_path.txt").toPath(),
+                    dir.getAbsolutePath());
+        } catch (Exception e) {
+            showErrorMessage("Не удалось сохранить путь экспорта: " + e.getMessage());
         }
     }
 
@@ -88,7 +112,7 @@ public class CopyController {
     private void chooseExportPath() {
         DirectoryChooser dc = new DirectoryChooser();
         dc.setTitle("Выберите папку для сохранения");
-        File choice = dc.showDialog(selectBtn.getScene().getWindow());
+        File choice = dc.showDialog(getWindow());
         if (choice != null) {
             exportDirectory = choice;
             saveExportPath(choice);
@@ -96,12 +120,27 @@ public class CopyController {
     }
 
     private File getSaveDirectory() {
-        if (exportDirectory != null && exportDirectory.exists()) {
+        if (exportDirectory != null && exportDirectory.isDirectory()) {
             return exportDirectory;
         }
-        String userHome = System.getProperty("user.home");
-        File desktop = new File(userHome, "Desktop");
-        return desktop.exists() ? desktop : new File(".");
+        return getDesktopPath();
+    }
+
+    /** Бинарные файлы нельзя склеивать как текст: в результате получится мусор. */
+    private boolean isBinary(File file) {
+        if (!file.isFile()) return false;
+        try {
+            byte[] head = new byte[(int) Math.min(8192, file.length())];
+            try (java.io.InputStream in = Files.newInputStream(file.toPath())) {
+                int read = in.readNBytes(head, 0, head.length);
+                for (int i = 0; i < read; i++) {
+                    if (head[i] == 0) return true;
+                }
+            }
+        } catch (Exception ignored) {
+            // Чтение всё равно будет повторено basic-методом, ошибка покажется там.
+        }
+        return false;
     }
 
     @FXML
@@ -137,46 +176,15 @@ public class CopyController {
     }
 
     private void loadIgnoreList() {
-        ignoreList.clear();
-        ignoreExt.clear();
-        File settingsDir = new File("settings");
-        File configFile = new File(settingsDir, "ignore_config.xml");
-
-        if (!settingsDir.exists()) {
-            settingsDir.mkdir();
-        }
-
-        if (!configFile.exists()) {
+        File configFile = new File(settingsDir(), "ignore_config.xml");
+        if (!configFile.isFile()) {
             createDefaultIgnoreConfig(configFile);
         }
-
         try {
-            DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
-            DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
-            Document doc = dBuilder.parse(configFile);
-            doc.getDocumentElement().normalize();
-
-            NodeList nList = doc.getElementsByTagName("item");
-            for (int i = 0; i < nList.getLength(); i++) {
-                String val = nList.item(i).getTextContent().trim();
-                if (val.isEmpty()) continue;
-                ignoreList.add(val);
-                ignoreExt.add(val.toLowerCase());
-            }
-
-            NodeList eList = doc.getElementsByTagName("ext");
-            for (int i = 0; i < eList.getLength(); i++) {
-                String val = eList.item(i).getTextContent().trim().toLowerCase();
-                if (!val.isEmpty()) {
-                    ignoreList.add(val);
-                    ignoreExt.add(val);
-                }
-            }
-
-            System.out.println("[DEBUG] ignoreList: " + ignoreList);
-            System.out.println("[DEBUG] ignoreExt:  " + ignoreExt);
+            ignoreRules = IgnoreRules.fromFile(configFile);
         } catch (Exception e) {
-            System.err.println("Ошибка при чтении конфига: " + e.getMessage());
+            ignoreRules = IgnoreRules.empty();
+            showErrorMessage("Ошибка чтения конфига игнорирования: " + e.getMessage());
         }
     }
 
@@ -188,14 +196,17 @@ public class CopyController {
     }
 
     private void loadRecentFolders() {
-        if (recentFilesConfig.exists()) {
-            try {
-                List<String> lines = Files.readAllLines(recentFilesConfig.toPath());
-                recentFolders.addAll(lines);
-                renderRecentMenu();
-            } catch (IOException e) {
-                e.printStackTrace();
+        if (!recentFilesConfig.isFile()) return;
+        try {
+            for (String line : Files.readAllLines(recentFilesConfig.toPath())) {
+                String path = line.trim();
+                if (!path.isEmpty() && recentFolders.size() < 10) {
+                    recentFolders.add(path);
+                }
             }
+            renderRecentMenu();
+        } catch (Exception e) {
+            showErrorMessage("Не удалось прочитать историю папок: " + e.getMessage());
         }
     }
 
@@ -215,13 +226,14 @@ public class CopyController {
 
     private void saveRecentToFile() {
         try {
-            Files.write(recentFilesConfig.toPath(), recentFolders);
-        } catch (IOException e) {
-            e.printStackTrace();
+            Files.write(new File(settingsDir(), "recent_folders.txt").toPath(), recentFolders);
+        } catch (Exception e) {
+            showErrorMessage("Не удалось сохранить историю папок: " + e.getMessage());
         }
     }
 
     private void renderRecentMenu() {
+        if (lastOpenMenu == null) return;
         lastOpenMenu.getItems().clear();
 
         if (recentFolders.isEmpty()) {
@@ -282,8 +294,8 @@ public class CopyController {
                         "</ignore>";
         try {
             Files.writeString(file.toPath(), defaultConfig);
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            showErrorMessage("Не удалось создать конфиг игнорирования: " + e.getMessage());
         }
     }
 
@@ -291,7 +303,8 @@ public class CopyController {
     void onDirectoryChooser(ActionEvent event) {
         loadIgnoreList();
         DirectoryChooser dc = new DirectoryChooser();
-        File choice = dc.showDialog(selectBtn.getScene().getWindow());
+        dc.setTitle("Выберите папку проекта");
+        File choice = dc.showDialog(getWindow());
         if (choice != null) {
             setupDirectory(choice);
             addToRecent(choice);
@@ -310,7 +323,7 @@ public class CopyController {
             @Override
             public void updateItem(File item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || item == null) { setText(null); setStyle(""); return; }
+                if (empty || item == null) { setText(null); setStyle(""); setContextMenu(null); return; }
                 setText(item.getName());
                 CheckBoxTreeItem<File> treeItem = (CheckBoxTreeItem<File>) getTreeItem();
                 if (treeItem != null && treeItem.isIndependent()) {
@@ -318,6 +331,7 @@ public class CopyController {
                 } else {
                     setStyle("");
                 }
+                setContextMenu(buildIgnoreContextMenu(item));
             }
         });
 
@@ -343,8 +357,14 @@ public class CopyController {
             });
         }
 
-        if (file.isDirectory()) {
-            File[] files = file.listFiles();
+        if (file.isDirectory() && !Files.isSymbolicLink(file.toPath())) {
+            File[] files;
+            try {
+                files = file.listFiles();
+            } catch (SecurityException e) {
+                files = null;
+                showErrorMessage("Нет доступа к папке: " + file.getAbsolutePath());
+            }
             if (files != null) {
                 Arrays.sort(files, (a, b) -> {
                     if (a.isDirectory() && !b.isDirectory()) return -1;
@@ -361,35 +381,84 @@ public class CopyController {
     }
 
     private boolean shouldIgnore(File file) {
+        // Корень проекта показываем всегда, даже если его имя совпало с правилом.
+        if (file == null || file.equals(selectedRoot)) return false;
+        return ignoreRules.matches(file);
+    }
+
+    /** Контекстное меню ячейки дерева: быстрый игнор элемента, файлов папки или расширения без окна настроек. */
+    private ContextMenu buildIgnoreContextMenu(File file) {
+        ContextMenu menu = new ContextMenu();
         String name = file.getName();
-        if (ignoreList.contains(name)) return true;
+
+        if (file.isDirectory()) {
+            MenuItem byFiles = new MenuItem("Игнорировать папку «" + name + "» с файлами внутри");
+            byFiles.setOnAction(e -> {
+                List<String> entries = IgnoreRules.entriesForFile(
+                        file, IgnoreRules.AddMode.SMART, selectedRoot);
+                if (entries.isEmpty()) {
+                    showInfoMessage("В папке «" + name + "» нет файлов");
+                } else {
+                    quickIgnoreEntries(entries, "папку «" + name + "» с файлами (" + entries.size() + " шт.)");
+                }
+            });
+            menu.getItems().add(byFiles);
+
+            MenuItem byFolder = new MenuItem("Игнорировать только эту папку «" + name + "»");
+            byFolder.setOnAction(e -> {
+                List<String> entries = IgnoreRules.entriesForFile(
+                        file, IgnoreRules.AddMode.FOLDER_PATH, selectedRoot);
+                if (entries.isEmpty()) {
+                    showInfoMessage("Некуда добавить папку «" + name + "»");
+                } else {
+                    quickIgnoreEntries(entries, "только папку «" + name + "»");
+                }
+            });
+            menu.getItems().add(byFolder);
+        }
+
+        MenuItem byName = new MenuItem(file.isDirectory()
+                ? "Игнорировать все папки «" + name + "»"
+                : "Игнорировать «" + name + "»");
+        byName.setOnAction(e -> quickIgnoreEntries(List.of(name), "«" + name + "»"));
+        menu.getItems().add(byName);
+
         if (file.isFile()) {
-            if (ignoreExt.contains(getLastExtension(name).toLowerCase())) return true;
-            if (ignoreExt.contains(getFullExtension(name).toLowerCase())) return true;
+            for (String ext : IgnoreRules.entriesForFile(file, IgnoreRules.AddMode.EXTENSION)) {
+                MenuItem byExt = new MenuItem("Игнорировать расширение ." + ext);
+                byExt.setOnAction(e -> quickIgnoreEntries(List.of(ext), "расширение ." + ext));
+                menu.getItems().add(byExt);
+            }
         }
-        return false;
+        return menu;
     }
 
-    private String getLastExtension(String name) {
-        int dot = name.lastIndexOf('.');
-        return (dot > 0 && dot < name.length() - 1) ? name.substring(dot + 1) : "";
-    }
-
-    private String getFullExtension(String name) {
-        int firstDot = name.indexOf('.');
-        if (firstDot > 0 && firstDot < name.length() - 1) {
-            return name.substring(firstDot + 1);
+    /** Сразу пишет запись в конфиг и перестраивает дерево; отмеченные галочки при этом сбрасываются. */
+    private void quickIgnoreEntries(java.util.Collection<String> entries, String what) {
+        try {
+            int added = IgnoreConfigStore.addEntries(
+                    new File(settingsDir(), "ignore_config.xml"), entries);
+            if (added > 0) {
+                refreshTree();
+                showInfoMessage("Добавлено в игнор: " + what);
+            } else {
+                showInfoMessage("Уже в списке игнорирования: " + what);
+            }
+        } catch (Exception e) {
+            showErrorMessage("Не удалось добавить в игнор: " + e.getMessage());
         }
-        return "";
     }
 
     private void openFile(File file) {
         try {
-            if (Desktop.isDesktopSupported()) {
+            if (Desktop.isDesktopSupported()
+                    && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
                 Desktop.getDesktop().open(file);
+            } else {
+                showErrorMessage("Система не поддерживает открытие файлов");
             }
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            showErrorMessage("Не удалось открыть файл: " + e.getMessage());
         }
     }
 
@@ -415,12 +484,14 @@ public class CopyController {
         fc.setInitialDirectory(getDesktopPath());
         fc.setInitialFileName("Code.txt");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы (*.txt)", "*.txt"));
-        File saveFile = fc.showSaveDialog(convertBtn.getScene().getWindow());
+        File saveFile = fc.showSaveDialog(getWindow());
 
         if (saveFile == null) return;
 
+        progressBar.setProgress(0);
         progressBar.setVisible(true);
         convertBtn.setDisable(true);
+        structureBtn.setDisable(true);
 
         Task<Void> task = new Task<>() {
             @Override
@@ -433,9 +504,15 @@ public class CopyController {
                     if (f.isFile()) {
                         allContent.append("=== ").append(f.getName()).append(" ===\n");
                         try {
-                            allContent.append(Files.readString(f.toPath())).append("\n\n");
+                            if (isBinary(f)) {
+                                allContent.append("[Пропущен бинарный файл]\n\n");
+                            } else {
+                                allContent.append(Files.readString(f.toPath())).append("\n\n");
+                            }
                         } catch (Exception ex) {
-                            allContent.append("[Ошибка чтения файла]\n\n");
+                            allContent.append("[Ошибка чтения: ")
+                                    .append(ex.getClass().getSimpleName())
+                                    .append(" — ").append(ex.getMessage()).append("]\n\n");
                         }
                     }
                     updateProgress(i + 1, total);
@@ -446,28 +523,39 @@ public class CopyController {
         };
 
         task.setOnSucceeded(e -> {
-            progressBar.setVisible(false);
-            convertBtn.setDisable(false);
-            openFile(saveFile);
+            finishProgress();
+            Platform.runLater(() -> openFile(saveFile));
         });
 
         task.setOnFailed(e -> {
-            progressBar.setVisible(false);
-            convertBtn.setDisable(false);
-            showErrorMessage("Ошибка при конвертации!");
-            task.getException().printStackTrace();
+            finishProgress();
+            Throwable error = task.getException();
+            showErrorMessage("Ошибка при конвертации: "
+                    + (error == null ? "неизвестная ошибка" : error.getMessage()));
         });
 
         progressBar.progressProperty().bind(task.progressProperty());
 
-        new Thread(task).start();
+        Thread thread = new Thread(task, "structure-copy-convert");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** Возвращает кнопки и прогресс-бар в исходное состояние после фоновой задачи. */
+    private void finishProgress() {
+        progressBar.progressProperty().unbind();
+        progressBar.setProgress(0);
+        progressBar.setVisible(false);
+        convertBtn.setDisable(false);
+        structureBtn.setDisable(false);
     }
 
     private void collectSelectedFiles(CheckBoxTreeItem<File> item, List<File> list) {
-        if (shouldIgnore(item.getValue())) return;
+        if (item == null || shouldIgnore(item.getValue())) return;
         if (item.isSelected() || item.isIndeterminate()) {
-            if (item.getValue().isFile() && item.isSelected()) {
-                list.add(item.getValue());
+            File file = item.getValue();
+            if (file.isFile() && item.isSelected() && Files.isReadable(file.toPath())) {
+                list.add(file);
             }
             for (TreeItem<File> child : item.getChildren()) {
                 collectSelectedFiles((CheckBoxTreeItem<File>) child, list);
@@ -495,22 +583,22 @@ public class CopyController {
         fc.setInitialDirectory(getDesktopPath());
         fc.setInitialFileName("project_layout.txt");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Текстовые файлы (*.txt)", "*.txt"));
-        File saveFile = fc.showSaveDialog(convertBtn.getScene().getWindow());
+        File saveFile = fc.showSaveDialog(getWindow());
 
         if (saveFile == null) return;
 
-        StringBuilder structure = new StringBuilder();
-        generateStructureText((CheckBoxTreeItem<File>) folderTree.getRoot(), 0, structure);
-
         try {
+            StringBuilder structure = new StringBuilder();
+            generateStructureText((CheckBoxTreeItem<File>) folderTree.getRoot(), 0, structure);
             Files.writeString(saveFile.toPath(), structure.toString());
             openFile(saveFile);
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
+            showErrorMessage("Не удалось сохранить структуру: " + e.getMessage());
         }
     }
 
     private void generateStructureText(CheckBoxTreeItem<File> item, int depth, StringBuilder sb) {
+        if (item == null || shouldIgnore(item.getValue())) return;
         if (!item.isSelected() && !item.isIndeterminate()) return;
 
         sb.append("  ".repeat(depth));
@@ -539,7 +627,9 @@ public class CopyController {
 
             Stage settingsStage = new Stage();
             settingsStage.setTitle("Настройка конфига");
-            settingsStage.initOwner(settingsView.getScene().getWindow());
+            if (settingsView.getScene() != null) {
+                settingsStage.initOwner(settingsView.getScene().getWindow());
+            }
             settingsStage.initModality(javafx.stage.Modality.APPLICATION_MODAL);
 
             var iconStream = getClass().getResourceAsStream("/zvezdo4et/project/images/icon.png");
@@ -550,22 +640,25 @@ public class CopyController {
             settingsStage.setScene(new Scene(root));
             settingsStage.setResizable(false);
             settingsStage.showAndWait();
-        } catch (IOException e) {
-            e.printStackTrace();
+        } catch (Exception e) {
             showErrorMessage("Не удалось открыть настройки: " + e.getMessage());
         }
     }
 
     private void runTemplate(List<String> targetFolders) {
         if (selectedRoot == null) return;
+        List<String> folders = List.copyOf(targetFolders);
 
+        progressBar.setProgress(0);
         progressBar.setVisible(true);
         convertBtn.setDisable(true);
+        structureBtn.setDisable(true);
 
         Task<Void> templateTask = new Task<>() {
             @Override
-            protected Void call() throws Exception {
-                for (String folderName : targetFolders) {
+            protected Void call() {
+                int done = 0;
+                for (String folderName : folders) {
                     File targetDir = findFolder(selectedRoot, folderName);
                     if (targetDir != null && targetDir.isDirectory()) {
                         List<File> filesInFolder = new ArrayList<>();
@@ -576,43 +669,63 @@ public class CopyController {
                             for (File f : filesInFolder) {
                                 content.append("=== ").append(f.getName()).append(" ===\n");
                                 try {
-                                    content.append(Files.readString(f.toPath())).append("\n\n");
-                                } catch (IOException e) {
-                                    content.append("[Ошибка чтения файла]\n\n");
+                                    if (isBinary(f)) {
+                                        content.append("[Пропущен бинарный файл]\n\n");
+                                    } else {
+                                        content.append(Files.readString(f.toPath())).append("\n\n");
+                                    }
+                                } catch (Exception ex) {
+                                    content.append("[Ошибка чтения: ")
+                                            .append(ex.getClass().getSimpleName())
+                                            .append(" — ").append(ex.getMessage()).append("]\n\n");
                                 }
                             }
 
-                            File saveDir = getSaveDirectory();
-                            File outputFile = new File(saveDir, folderName + "_Code.txt");
-                            Files.writeString(outputFile.toPath(), content.toString());
-                            openFileInEditor(outputFile);
+                            File outputFile = new File(getSaveDirectory(), folderName + "_Code.txt");
+                            try {
+                                Files.writeString(outputFile.toPath(), content.toString());
+                                File saved = outputFile;
+                                Platform.runLater(() -> openFile(saved));
+                            } catch (Exception ex) {
+                                File failed = outputFile;
+                                Platform.runLater(() -> showErrorMessage(
+                                        "Не удалось записать " + failed.getName() + ": " + ex.getMessage()));
+                            }
                         }
                     }
+                    updateProgress(++done, folders.size());
                 }
                 return null;
             }
 
             @Override
             protected void succeeded() {
-                progressBar.setVisible(false);
-                convertBtn.setDisable(false);
-                progressBar.setProgress(0);
+                finishProgress();
             }
 
             @Override
             protected void failed() {
-                progressBar.setVisible(false);
-                convertBtn.setDisable(false);
-                showErrorMessage("Ошибка при выполнении шаблона");
+                finishProgress();
+                Throwable error = getException();
+                showErrorMessage("Ошибка при выполнении шаблона: "
+                        + (error == null ? "неизвестная ошибка" : error.getMessage()));
             }
         };
 
-        new Thread(templateTask).start();
+        Thread thread = new Thread(templateTask, "structure-copy-template");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private File findFolder(File root, String name) {
         if (root.getName().equalsIgnoreCase(name)) return root;
-        File[] children = root.listFiles();
+        if (Files.isSymbolicLink(root.toPath())) return null;
+        File[] children;
+        try {
+            children = root.listFiles();
+        } catch (SecurityException e) {
+            children = null;
+        }
         if (children != null) {
             for (File child : children) {
                 if (child.isDirectory()) {
@@ -625,31 +738,22 @@ public class CopyController {
     }
 
     private void collectFilesRecursive(File folder, List<File> result) {
-        File[] files = folder.listFiles();
+        if (Files.isSymbolicLink(folder.toPath())) return;
+        File[] files;
+        try {
+            files = folder.listFiles();
+        } catch (SecurityException e) {
+            Platform.runLater(() -> showErrorMessage("Нет доступа к папке: " + folder.getAbsolutePath()));
+            return;
+        }
         if (files == null) return;
         for (File f : files) {
-            String name = f.getName();
-            if (ignoreList.contains(name)) continue;
-            if (f.isFile()) {
-                String lastExt = getLastExtension(name);
-                String fullExt = getFullExtension(name);
-                if (ignoreExt.contains(lastExt) || ignoreExt.contains(fullExt)) continue;
-            }
-            if (f.isFile()) {
+            if (ignoreRules.matches(f)) continue;
+            if (f.isFile() && Files.isReadable(f.toPath())) {
                 result.add(f);
             } else if (f.isDirectory()) {
                 collectFilesRecursive(f, result);
             }
-        }
-    }
-
-    private void openFileInEditor(File file) {
-        try {
-            if (Desktop.isDesktopSupported()) {
-                Desktop.getDesktop().open(file);
-            }
-        } catch (IOException e) {
-            System.err.println(e.getMessage());
         }
     }
 
@@ -729,9 +833,17 @@ public class CopyController {
 
     @FXML
     public void initialize() {
+        loadIgnoreList();
         loadExportPath();
         loadRecentFolders();
-        Image image = new Image(Objects.requireNonNull(getClass().getResourceAsStream("/zvezdo4et/project/images/settings.png")));
-        settingsView.setImage(image);
+        try (var icon = getClass().getResourceAsStream("/zvezdo4et/project/images/settings.png")) {
+            if (icon != null) {
+                settingsView.setImage(new Image(icon));
+            } else {
+                showErrorMessage("Иконка настроек не найдена в ресурсах");
+            }
+        } catch (IOException e) {
+            showErrorMessage("Не удалось загрузить иконку настроек: " + e.getMessage());
+        }
     }
 }
