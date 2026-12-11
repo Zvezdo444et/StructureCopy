@@ -82,3 +82,9 @@ or
 1. **Download the installer from Release**
    Run and follow the instructions
 2. **Happy using**
+
+---
+
+## 📄 License
+
+MIT — see the [LICENSE](LICENSE) file.
