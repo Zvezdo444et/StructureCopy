@@ -29,7 +29,7 @@ A modern JavaFX desktop utility for developers to analyze, filter, and export pr
 ## 🛠 Tech Stack
 
 - **Java 23** (Source/Target compatibility)
-- **JavaFX 17.0.6** (UI Framework)
+- **JavaFX 17.0.21** (UI Framework)
 - **Maven** (Build & Dependency Management)
 - **ControlsFX** (Enhanced UI components)
 - **Ikonli & BootstrapFX** (Icons & Styling utilities)

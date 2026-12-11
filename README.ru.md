@@ -37,7 +37,7 @@
 ## 🛠 Стек технологий
 
 - **Java 23**
-- **JavaFX 17.0.6**
+- **JavaFX 17.0.21**
 - **Maven**
 - **ControlsFX**
 - **Ikonli и BootstrapFX**
