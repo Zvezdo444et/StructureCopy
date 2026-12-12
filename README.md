@@ -1,43 +1,28 @@
-# 🌟 StructureCopy
+# StructureCopy
 
-🌍 **English** | [Русский](README.ru.md)
+**English** | [Русский](README.ru.md)
 
-A modern JavaFX desktop utility for developers to analyze, filter, and export project structures and source code. Easily concatenate selected files into a single document or generate a visual directory tree, with built-in ignore lists and architecture-specific templates.
+![Java](https://img.shields.io/badge/Java-23-orange?style=flat-square)
+![JavaFX](https://img.shields.io/badge/JavaFX-17.0.21-blue?style=flat-square)
+![License](https://img.shields.io/github/license/Zvezdo444et/StructureCopy?style=flat-square)
 
----
+A JavaFX desktop utility for working with project folders: it shows a folder tree with checkboxes, concatenates the selected files into one text file, and exports the selected directory hierarchy as text. There is an ignore list for junk files and one-click templates for common project layouts.
 
-## 🚀 Main Functions
+## Features
 
-- **Directory Analysis:** Browse and visualize any project folder structure with interactive checkboxes.
-- **Content Concatenation:** Select specific files/folders and merge their contents into a single, well-formatted text file (`Result.txt` style).
-- **Structure Export:** Generate a clean, hierarchical text representation of your selected directory tree.
-- **Architecture Templates:** One-click extraction for common frameworks/patterns (MVVM, MVC, Clean Arch, Unity, Telegram Bots, Minecraft Plugins, etc.).
-- **Ignore List Management:** Easily exclude specific files, folders, or extensions (e.g., `.git`, `target`, `node_modules`, `.exe`) via a dedicated settings panel.
+- **Directory tree:** browse any project folder with interactive checkboxes.
+- **Concatenation:** merge the contents of the selected files into a single text file.
+- **Structure export:** a plain-text tree of the selected hierarchy.
+- **Architecture templates:** one-click extraction for common layouts (MVVM, MVC, Clean Arch, Unity, Telegram bots, Minecraft plugins, etc.).
+- **Ignore list:** exclude files, folders or extensions (`.git`, `target`, `node_modules`, `.exe`, ...) from a dedicated settings panel.
+- **Recent projects:** the last 10 opened directories are kept in the "Открыть последнее" menu.
+- **Background processing:** large trees are built in background tasks with a progress bar, so the UI does not freeze.
+- **Dark UI** on JavaFX/CSS with ControlsFX components.
+- **Export path:** a custom folder for templates, or the desktop by default.
 
----
+Note: the ignore rules and settings live in `%APPDATA%\StructureCopy\settings` (`ignore_config.xml`, `recent_folders.txt`, `export_path.txt`); older settings stored next to the exe are moved automatically. This also works when the app is installed into Program Files.
 
-## 💡 Key Features
-
-- **Smart Filtering:** XML-based configuration for ignored paths and file extensions, automatically applied during tree generation and export.
-- **Recent Projects Tracking:** Automatically saves and provides quick access to your last 10 opened directories.
-- **Async Processing:** Non-blocking UI with background tasks and a real-time progress bar for large projects.
-- **Modern Dark UI:** Sleek, customizable interface with smooth CSS transitions, hover effects, and responsive layouts.
-- **Flexible Export Paths:** Choose a custom output directory or fall back to the desktop.
-
----
-
-## 🛠 Tech Stack
-
-- **Java 23** (Source/Target compatibility)
-- **JavaFX 17.0.21** (UI Framework)
-- **Maven** (Build & Dependency Management)
-- **ControlsFX** (Enhanced UI components)
-- **Ikonli & BootstrapFX** (Icons & Styling utilities)
-- **XML DOM Parsing** (Configuration management)
-
----
-
-## 📋 Main Actions
+## Main actions
 
 | Action | Description |
 | :--- | :--- |
@@ -45,46 +30,35 @@ A modern JavaFX desktop utility for developers to analyze, filter, and export pr
 | `Конвертировать` | Merge selected files' contents into a single `.txt` file |
 | `Получить структуру` | Export the selected directory hierarchy as a text tree |
 | `Выбрать (Menu)` | Run pre-configured templates to extract specific architectural layers |
-| `⚙️ Настройки` | Open the configuration panel to manage ignored files/extensions |
+| `Настройки` | Open the configuration panel to manage ignored files/extensions |
 | `Открыть последнее` | Quickly reopen a recently accessed project from the history |
 
----
+## Project structure
 
-## 📂 Project Structure
+- `controllers/` — application logic (`CopyController`, `SettingsController`, `StructureCopyApp`)
+- `util/` — ignore rules, config storage, settings paths (`IgnoreRules`, `IgnoreConfigStore`, `AppPaths`)
+- `ui/` — FXML layouts and CSS styles
+- `images/` — UI assets (app icon, settings button)
+- `src/test/` — unit tests for ignore rules and the config store
+- User settings: `%APPDATA%\StructureCopy\settings\`
 
-- 📂 `controllers/` - Core application logic (`CopyController`, `SettingsController`, `StructureCopyApp`)
-- 📂 `ui/` - FXML layouts and CSS styling files
-- 📂 `images/` - UI assets (app icon, settings button)
-- 📄 `settings/ignore_config.xml` - Auto-generated configuration for ignored paths & extensions
-- 📄 `settings/recent_folders.txt` - Stores the history of recently opened directories
-- 📄 `settings/export_path.txt` - Remembers your custom template export directory
+Stack: Java 23 · JavaFX 17.0.21 · Maven · ControlsFX · Ikonli & BootstrapFX · XML DOM parsing for the ignore config
 
----
+## Installation and usage
 
-## ⚙️ Installation & Usage
+**Installer:** download `StructureCopy_Setup.exe` from the [releases](https://github.com/Zvezdo444et/StructureCopy/releases) and run it. The installer is signed (publisher Zvezdo444et); on a new PC Windows SmartScreen may warn about it — that's normal for a self-signed certificate, click "More info → Run anyway".
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Zvezdo444et/StructureCopy
-   cd StructureCopy
-2. **Build the project**
-   Ensure you have Maven installed, then run:
-    ```bash
-    mvn clean package
-3. **Run the application**
-    Execute the StructureCopyApp main class in your IDE, or use Maven:
-   ```bash
-   mvn javafx:run
-4. **Happy using**
+**From source:**
 
-or
+```bash
+git clone https://github.com/Zvezdo444et/StructureCopy.git
+cd StructureCopy
+mvn clean package
+mvn javafx:run
+```
 
-1. **Download the installer from Release**
-   Run and follow the instructions
-2. **Happy using**
+Or run the `StructureCopyApp` main class from your IDE.
 
----
+## License
 
-## 📄 License
-
-MIT — see the [LICENSE](LICENSE) file.
+MIT — see [LICENSE](LICENSE).
